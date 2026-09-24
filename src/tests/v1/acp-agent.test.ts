@@ -16158,6 +16158,7 @@ describe("logout", () => {
 describe("session/fork", () => {
   beforeEach(() => {
     vi.mocked(forkSession).mockClear();
+    vi.mocked(getSessionInfo).mockReset();
     vi.mocked(getSessionMessages).mockClear();
     vi.mocked(importSessionToStore).mockClear();
   });
@@ -16563,6 +16564,111 @@ describe("session/fork", () => {
     });
     expect(forkSession).toHaveBeenLastCalledWith("source-id", {
       upToMessageId: "inactive-assistant-uuid",
+    });
+  });
+
+  it("titles the fork with the client's requested title", async () => {
+    const client = { sessionUpdate: async () => {} } as unknown as AcpClient;
+    const agent = new ClaudeAcpAgent(client, { log: () => {}, error: () => {} });
+    vi.mocked(forkSession).mockResolvedValueOnce({ sessionId: "fork-id" });
+    vi.spyOn(agent as any, "createSession").mockResolvedValue({
+      sessionId: "fork-id",
+      modes: { currentModeId: "default", availableModes: [] },
+      configOptions: [],
+    });
+
+    await agent.unstable_forkSession({
+      sessionId: "source-id",
+      cwd: os.tmpdir(),
+      mcpServers: [],
+      _meta: { sessionTitle: " Why does toggle open\n edit mode? " },
+    });
+
+    // Left to the SDK, a fork is titled `<parent title> (fork)`, which says
+    // nothing about what this session is for.
+    expect(forkSession).toHaveBeenCalledWith("source-id", {
+      title: "Why does toggle open edit mode?",
+    });
+  });
+
+  it.each([
+    { kind: "blank", sessionTitle: "   " },
+    { kind: "not text", sessionTitle: { text: "nope" } },
+  ])("ignores a fork title that is $kind", async ({ sessionTitle }) => {
+    const client = { sessionUpdate: async () => {} } as unknown as AcpClient;
+    const agent = new ClaudeAcpAgent(client, { log: () => {}, error: () => {} });
+    vi.mocked(forkSession).mockResolvedValueOnce({ sessionId: "fork-id" });
+    vi.spyOn(agent as any, "createSession").mockResolvedValue({
+      sessionId: "fork-id",
+      modes: { currentModeId: "default", availableModes: [] },
+      configOptions: [],
+    });
+
+    await agent.unstable_forkSession({
+      sessionId: "source-id",
+      cwd: os.tmpdir(),
+      mcpServers: [],
+      _meta: { sessionTitle },
+    });
+
+    expect(forkSession).toHaveBeenCalledWith("source-id");
+  });
+
+  it("caps a fork title at the length the SDK stores", async () => {
+    const client = { sessionUpdate: async () => {} } as unknown as AcpClient;
+    const agent = new ClaudeAcpAgent(client, { log: () => {}, error: () => {} });
+    vi.mocked(forkSession).mockResolvedValueOnce({ sessionId: "fork-id" });
+    vi.spyOn(agent as any, "createSession").mockResolvedValue({
+      sessionId: "fork-id",
+      modes: { currentModeId: "default", availableModes: [] },
+      configOptions: [],
+    });
+
+    await agent.unstable_forkSession({
+      sessionId: "source-id",
+      cwd: os.tmpdir(),
+      mcpServers: [],
+      _meta: { sessionTitle: "x".repeat(300) },
+    });
+
+    const title = vi.mocked(forkSession).mock.calls[0]?.[1]?.title ?? "";
+    expect(title).toHaveLength(256);
+    expect(title.endsWith("…")).toBe(true);
+  });
+
+  it("titles a fork taken at an AIR message id too", async () => {
+    const client = { sessionUpdate: async () => {} } as unknown as AcpClient;
+    const agent = new ClaudeAcpAgent(client, { log: () => {}, error: () => {} });
+    vi.mocked(getSessionMessages).mockResolvedValueOnce([
+      {
+        type: "assistant",
+        uuid: "assistant-uuid",
+        session_id: "source-id",
+        message: { id: "msg_123", role: "assistant", content: [] },
+        parent_tool_use_id: null,
+        parent_agent_id: null,
+      },
+    ]);
+    vi.mocked(forkSession).mockResolvedValueOnce({ sessionId: "fork-id" });
+    vi.spyOn(agent as any, "createSession").mockResolvedValue({
+      sessionId: "fork-id",
+      modes: { currentModeId: "default", availableModes: [] },
+      configOptions: [],
+    });
+
+    await agent.unstable_forkSession({
+      sessionId: "source-id",
+      cwd: os.tmpdir(),
+      mcpServers: [],
+      _meta: {
+        sessionTitle: "Why edit mode?",
+        jetbrains: { air: { fork: { version: 1, messageId: "msg_123:segment:0" } } },
+      },
+    });
+
+    expect(forkSession).toHaveBeenCalledWith("source-id", {
+      upToMessageId: "assistant-uuid",
+      title: "Why edit mode?",
     });
   });
 });
