@@ -18,10 +18,13 @@ import {
   withoutRewoundBranch,
 } from "./session-rewind.js";
 import { messageText } from "./session-failure-extension.js";
+import { sanitizeTitle } from "./session-titles.js";
 import { SessionTiming } from "./session-timing.js";
 
 type ForkSessionMeta = {
   [key: string]: unknown;
+  /** Title to give the fork, instead of the SDK's `<parent title> (fork)`. */
+  sessionTitle?: unknown;
   jetbrains?: {
     air?: {
       fork?: {
@@ -70,6 +73,17 @@ function forkPoint(meta: unknown): ForkPoint | undefined {
       ? { messageOccurrence }
       : {}),
   };
+}
+
+/** The title a client asked the fork to carry, if it sent a usable one.
+ *
+ *  Left to itself the SDK titles every fork `<parent title> (fork)`, which
+ *  names the conversation the fork came from rather than the one it is. A
+ *  client that knows what the fork is for can say so here. */
+export function forkTitle(meta: unknown): string | undefined {
+  const requested = (meta as ForkSessionMeta | null | undefined)?.sessionTitle;
+  if (typeof requested !== "string") return undefined;
+  return sanitizeTitle(requested) || undefined;
 }
 
 function forkPointMessageIdCandidates(messageId: string): string[] {
@@ -223,6 +237,7 @@ async function forkTranscript(
   dependencies: ForkSessionDependencies,
 ): Promise<ForkSessionResponse> {
   const timing = new SessionTiming(dependencies.logger, "fork", params.sessionId);
+  const title = forkTitle(params._meta);
   if (params.cursorId != null) {
     // The history as a replay reads it, which announces the cursors: cut at a
     // pending rewind, so a cursor of a dropped turn is no cursor.
@@ -235,7 +250,10 @@ async function forkTranscript(
         `Session ${params.sessionId} has no cursor ${params.cursorId} that a fork can start at. Use a cursor that the session announced with the fork capability, or send the request without cursorId to fork the whole session.`,
       );
     }
-    const forked = await forkClaudeSession(params.sessionId, { upToMessageId });
+    const forked = await forkClaudeSession(params.sessionId, {
+      upToMessageId,
+      ...(title ? { title } : {}),
+    });
     timing.phase("sdk-fork");
     return { sessionId: forked.sessionId };
   }
@@ -245,10 +263,14 @@ async function forkTranscript(
   if (!point) {
     // A pending rewind ends the conversation at its point, not at the newest leaf.
     const rewoundEnd = await pendingRewindEnd(params.sessionId);
-    const forked = await forkClaudeSession(
-      params.sessionId,
-      ...(rewoundEnd ? [{ upToMessageId: rewoundEnd }] : []),
-    );
+    const options = {
+      ...(rewoundEnd ? { upToMessageId: rewoundEnd } : {}),
+      ...(title ? { title } : {}),
+    };
+    const forked =
+      Object.keys(options).length > 0
+        ? await forkClaudeSession(params.sessionId, options)
+        : await forkClaudeSession(params.sessionId);
     timing.phase("sdk-fork", " resolution=latest");
     return { sessionId: forked.sessionId };
   }
@@ -298,6 +320,7 @@ async function forkTranscript(
 
   const forked = await forkClaudeSession(params.sessionId, {
     upToMessageId: messageUuid ?? fullHistoryUuid,
+    ...(title ? { title } : {}),
   });
   timing.phase("sdk-fork");
   return { sessionId: forked.sessionId };
