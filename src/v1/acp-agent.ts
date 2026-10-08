@@ -572,6 +572,19 @@ const TOOL_USE_WAIT_MS = 2_000;
 /** The number of settled subagents whose parent tool call a session keeps for
  *  a later resume (see `resumableSubagents`). */
 const MAX_RESUMABLE_SUBAGENTS = 256;
+/** System subtypes the CLI marks `@internal` and writes onto the SDK stream
+ *  anyway, none of them in the SDKMessage union: a git commit/push or
+ *  published PR, and a tool permission check starting or finishing. Nothing
+ *  here consumes them, so they are dropped before the exhaustive switch rather
+ *  than logged as unexpected. `session_title_changed` is not one of them: the
+ *  switch's `default` publishes its title (see `titleChangedTo`).
+ *  Only subtypes seen arriving belong here: an unlisted one should still reach
+ *  `unreachable`, and a listed one would hide a `case` added for it later. */
+const INTERNAL_SYSTEM_SUBTYPES: ReadonlySet<string> = new Set([
+  "vcs_state_changed",
+  "code_change_published",
+  "permission_check_status",
+]);
 
 /** Removes a settled task from `liveBackgroundTasks`. A subagent keeps its
  *  parent tool call in `resumableSubagents` for a later resume. */
@@ -5344,6 +5357,13 @@ export class ClaudeAcpAgent {
         // message and its handling.
         const reported = subagents.messageCame(message, sendUpdate);
         if (reported) await reported;
+
+        {
+          const { type, subtype } = message as { type: string; subtype?: string };
+          if (type === "system" && subtype !== undefined && INTERNAL_SYSTEM_SUBTYPES.has(subtype)) {
+            continue;
+          }
+        }
 
         switch (message.type) {
           case "system":
