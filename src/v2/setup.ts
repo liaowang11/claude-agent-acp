@@ -135,16 +135,17 @@ export function replayEndUpdate(
 }
 
 /**
- * Starts OAuth for the setup request's MCP servers that need it, and Remote
- * Control for a query that Claude Code asked to start with it, once the setup
- * response is sent: v2 asks for no elicitation before it, and the Remote
- * Control notice belongs after it. The handler returns the response right
- * after this call, and the SDK writes it before a timer runs. Nothing else
- * orders the two. A restart calls it on the new query too: closing the old
- * one withdrew the old one's OAuth runs. The restart starts Remote Control
- * itself, before the prompts that wait for it (see `restarts.ts`), so the
- * timer's connect finds the request used up then. A session that has a
- * conversation also gets its context usage, as ACP's session usage RFD asks.
+ * Starts OAuth for the setup request's MCP servers that need it, publishes the
+ * session's messaging name, and starts Remote Control for a query that Claude
+ * Code asked to start with it, once the setup response is sent: v2 asks for no
+ * elicitation before it, and the Remote Control notice belongs after it. The
+ * handler returns the response right after this call, and the SDK writes it
+ * before a timer runs. Nothing else orders the two. A restart calls it on the
+ * new query too: closing the old one withdrew the old one's OAuth runs. The
+ * restart starts Remote Control itself, before the prompts that wait for it
+ * (see `restarts.ts`), so the timer's connect finds the request used up then.
+ * A session that has a conversation also gets its context usage, as ACP's
+ * session usage RFD asks.
  */
 export function afterSetupResponse(session: V2Session, params: SetupParams): void {
   // Not in the timer: a prompt can give a new session its first turn by then.
@@ -159,6 +160,8 @@ export function afterSetupResponse(session: V2Session, params: SetupParams): voi
   const names = (params.mcpServers ?? []).flatMap((server) =>
     typeof server.name === "string" ? [server.name] : [],
   );
-  if (names.length === 0) return;
-  setTimeout(() => session.elicitations.authenticateMcpServers(names), 0);
+  setTimeout(() => {
+    void session.publishMessagingName();
+    if (names.length > 0) session.elicitations.authenticateMcpServers(names);
+  }, 0);
 }
