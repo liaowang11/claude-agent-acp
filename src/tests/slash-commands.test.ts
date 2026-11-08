@@ -32,10 +32,21 @@ describe("getAvailableSlashCommands", () => {
     "focus",
     "reload-plugins",
   ])("leaves out Claude Code's own /%s", (name) => {
-    expect(listed([row(name, true), row("compact", true)])).toEqual(["compact", "mcp", "plugin"]);
+    expect(listed([row(name, true), row("compact", true)])).toEqual([
+      "compact",
+      "mcp",
+      "plugin",
+      "chrome",
+    ]);
   });
 
   it("lists a user's own command that has the name of a hidden built-in", () => {
-    expect(listed([row("clear"), row("fast")])).toEqual(["clear", "fast", "mcp", "plugin"]);
+    expect(listed([row("clear"), row("fast")])).toEqual([
+      "clear",
+      "fast",
+      "mcp",
+      "plugin",
+      "chrome",
+    ]);
   });
 });
