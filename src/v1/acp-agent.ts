@@ -67,7 +67,6 @@ import {
   CanUseTool,
   FastModeDisabledReason,
   FastModeState,
-  filterEscalatingDefaultMode,
   getSessionMessages,
   HookCallback,
   listSessions,
