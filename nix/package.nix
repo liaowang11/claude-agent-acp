@@ -28,7 +28,7 @@ buildNpmPackage (finalAttrs: {
   # with `nix run nixpkgs#prefetch-npm-deps -- package-lock.json` (or copy the
   # `got:` hash from a build with `npmDepsHash = lib.fakeHash`) after any lockfile
   # change.
-  npmDepsHash = "sha256-6gHq/8ljqh8bLRqBgLojJr6w5onuze7IFQgveZ0xWck=";
+  npmDepsHash = "sha256-H6XaPbOcodXTbynxehonY4zoyR/+Icf/3BR4cylrsco=";
 
   nodejs = nodejs_22;
 
