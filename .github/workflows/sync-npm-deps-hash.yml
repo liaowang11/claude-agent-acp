@@ -23,7 +23,7 @@ jobs:
       - id: decide
         run: |
           declared=$(grep -o 'npmDepsHash = "[^"]*"' nix/package.nix | cut -d'"' -f2)
-          actual=$(nix run nixpkgs#prefetch-npm-deps -- package-lock.json)
+          actual=$(nix run --inputs-from . nixpkgs#prefetch-npm-deps -- package-lock.json)
           echo "declared: $declared"
           echo "actual:   $actual"
           if [ "$declared" = "$actual" ]; then
