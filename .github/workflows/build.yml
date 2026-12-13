@@ -21,12 +21,12 @@ jobs:
       - name: Check npmDepsHash matches package-lock.json
         run: |
           declared=$(grep -o 'npmDepsHash = "[^"]*"' nix/package.nix | cut -d'"' -f2)
-          actual=$(nix run nixpkgs#prefetch-npm-deps -- package-lock.json)
+          actual=$(nix run --inputs-from . nixpkgs#prefetch-npm-deps -- package-lock.json)
           echo "declared: $declared"
           echo "actual:   $actual"
           if [ "$declared" != "$actual" ]; then
             echo "::error file=nix/package.nix::npmDepsHash is out of date with package-lock.json"
-            echo "::error file=nix/package.nix::Fix: nix run nixpkgs#prefetch-npm-deps -- package-lock.json, then set npmDepsHash = \"$actual\""
+            echo "::error file=nix/package.nix::Fix: nix run --inputs-from . nixpkgs#prefetch-npm-deps -- package-lock.json, then set npmDepsHash = \"$actual\""
             exit 1
           fi
 
